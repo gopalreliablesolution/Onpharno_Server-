@@ -177,7 +177,119 @@ const PAGE_FIELDS = ['key','title','slug','seo','active'];
 export const bannersCrud = createCrudHandlers(Banner, 'Banner', BANNER_FIELDS);
 export const sectionsCrud = createCrudHandlers(Section, 'Section', SECTION_FIELDS);
 export const productsCrud = createCrudHandlers(Product, 'Product', PRODUCT_FIELDS);
-export const categoriesCrud = createCrudHandlers(Category, 'Category', CATEGORY_FIELDS);
+
+const escapeRegex = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const categoriesCrud = {
+  getAll: async (req, res, next) => {
+    try {
+      const page = Math.max(parseInt(req.query.page || '1', 10), 1);
+      const limit = Math.min(Math.max(parseInt(req.query.limit || '100', 10), 1), 200);
+      const [items, total, dosageCounts, healthCounts] = await Promise.all([
+        Category.find().sort({ order: 1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+        Category.countDocuments(),
+        Product.aggregate([{ $group: { _id: '$dosageForm', count: { $sum: 1 } } }]),
+        Product.aggregate([{ $group: { _id: '$healthCategory', count: { $sum: 1 } } }]),
+      ]);
+      const dosageMap = Object.fromEntries(dosageCounts.map((d) => [d._id, d.count]));
+      const healthMap = Object.fromEntries(healthCounts.map((h) => [h._id, h.count]));
+      const enriched = items.map((c) => ({
+        ...c,
+        productCount: c.type === 'dosage_form' ? (dosageMap[c.name] || 0) : (healthMap[c.name] || 0),
+      }));
+      res.status(200).json({ success: true, data: enriched, pagination: { total, page, pages: Math.ceil(total / limit) } });
+    } catch (err) { next(err); }
+  },
+  create: async (req, res, next) => {
+    try {
+      const payload = pick(req.body || {}, CATEGORY_FIELDS);
+      const name = String(payload.name || '').trim();
+      const type = payload.type || 'health_category';
+      if (!name) return res.status(400).json({ success: false, message: 'Category name is required' });
+      if (!['health_category', 'dosage_form'].includes(type)) {
+        return res.status(400).json({ success: false, message: 'Invalid classification type' });
+      }
+      const existing = await Category.findOne({
+        type,
+        name: { $regex: new RegExp(`^${escapeRegex(name)}$`, 'i') },
+      });
+      if (existing) {
+        return res.status(400).json({ success: false, message: `"${name}" already exists in this classification` });
+      }
+      payload.name = name;
+      payload.type = type;
+      const item = await Category.create(payload);
+      logAdminActivity(req, 'CREATE', 'Category', { id: item._id, name: item.name, type: item.type });
+      res.status(201).json({ success: true, data: item, message: 'Category created' });
+    } catch (err) { next(err); }
+  },
+  update: async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id' });
+      const current = await Category.findById(req.params.id);
+      if (!current) return res.status(404).json({ success: false, message: 'Category not found' });
+
+      const payload = pick(req.body || {}, CATEGORY_FIELDS);
+      const nextName = payload.name !== undefined ? String(payload.name).trim() : current.name;
+      const nextType = payload.type !== undefined ? payload.type : current.type;
+      if (!nextName) return res.status(400).json({ success: false, message: 'Category name is required' });
+      if (!['health_category', 'dosage_form'].includes(nextType)) {
+        return res.status(400).json({ success: false, message: 'Invalid classification type' });
+      }
+
+      const duplicate = await Category.findOne({
+        _id: { $ne: current._id },
+        type: nextType,
+        name: { $regex: new RegExp(`^${escapeRegex(nextName)}$`, 'i') },
+      });
+      if (duplicate) {
+        return res.status(400).json({ success: false, message: `"${nextName}" already exists in this classification` });
+      }
+
+      const oldName = current.name;
+      const oldType = current.type;
+      if (payload.name !== undefined) payload.name = nextName;
+      const item = await Category.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
+
+      // Keep existing products synchronized if the category/dosage form name changed
+      if (oldName !== item.name && oldType === item.type) {
+        if (item.type === 'dosage_form') {
+          await Product.updateMany({ dosageForm: oldName }, { $set: { dosageForm: item.name } });
+        } else {
+          await Product.updateMany({ healthCategory: oldName }, { $set: { healthCategory: item.name } });
+        }
+      }
+
+      logAdminActivity(req, 'UPDATE', 'Category', { id: item._id, name: item.name });
+      res.status(200).json({ success: true, data: item, message: 'Category updated' });
+    } catch (err) { next(err); }
+  },
+  delete: async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid id' });
+      const category = await Category.findById(req.params.id);
+      if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+
+      const inUseCount = await Product.countDocuments({
+        $or: [
+          { categories: category._id },
+          ...(category.type === 'dosage_form' ? [{ dosageForm: category.name }] : []),
+          ...(category.type === 'health_category' ? [{ healthCategory: category.name }] : []),
+        ],
+      });
+      if (inUseCount > 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot delete "${category.name}" because it is assigned to ${inUseCount} product(s). Reassign those products or deactivate it instead.`,
+        });
+      }
+
+      await Category.findByIdAndDelete(req.params.id);
+      logAdminActivity(req, 'DELETE', 'Category', { id: req.params.id, name: category.name });
+      res.status(200).json({ success: true, message: 'Category deleted' });
+    } catch (err) { next(err); }
+  },
+};
 export const blogsCrud = createCrudHandlers(Blog, 'Blog', BLOG_FIELDS);
 export const faqsCrud = createCrudHandlers(FAQ, 'FAQ', FAQ_FIELDS);
 export const teamCrud = createCrudHandlers(TeamMember, 'Team Member', TEAM_FIELDS);
