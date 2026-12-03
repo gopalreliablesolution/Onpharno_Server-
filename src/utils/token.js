@@ -50,6 +50,7 @@ export const sendTokenResponse = (user, statusCode, res) => {
   res.status(statusCode).json({
     success: true,
     data: {
+      token: accessToken,
       user: {
         id: user._id,
         name: user.name,
