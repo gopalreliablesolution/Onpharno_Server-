@@ -109,6 +109,7 @@ export const refreshToken = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: {
+        token: newAccessToken,
         user: { id: user._id, name: user.name, email: user.email, role: user.role },
       },
     });
