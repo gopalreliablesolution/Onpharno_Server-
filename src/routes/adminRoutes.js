@@ -7,6 +7,7 @@ import {
   getDashboardStats,
   uploadFile,
   updateSettings,
+  updateBannerSettings,
   bannersCrud,
   sectionsCrud,
   productsCrud,
@@ -73,6 +74,7 @@ const registerCrudRoutes = (prefix, handler, roles) => {
 };
 
 const contentRoles = ['superadmin', 'admin', 'editor'];
+router.put('/banners/settings', authorize(...contentRoles), updateBannerSettings);
 registerCrudRoutes('banners', bannersCrud, contentRoles);
 registerCrudRoutes('sections', sectionsCrud, contentRoles);
 registerCrudRoutes('products', productsCrud, contentRoles);

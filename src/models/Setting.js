@@ -57,6 +57,12 @@ const settingSchema = new mongoose.Schema(
       type: String,
       default: '#D85430',
     },
+    heroSlideIntervalSeconds: {
+      type: Number,
+      default: 8,
+      min: 0,
+      max: 60,
+    },
   },
   {
     timestamps: true,
