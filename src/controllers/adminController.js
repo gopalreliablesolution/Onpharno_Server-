@@ -87,7 +87,7 @@ export const uploadFile = async (req, res, next) => {
   }
 };
 
-const SETTINGS_FIELDS = ['companyName','tagline','logo','logoWhite','favicon','phone','email','address','workingHours','whatsappNumber','mapEmbed','socialLinks','analyticsId','themeAccent'];
+const SETTINGS_FIELDS = ['companyName','tagline','logo','logoWhite','favicon','phone','email','address','workingHours','whatsappNumber','mapEmbed','socialLinks','analyticsId','themeAccent','heroSlideIntervalSeconds'];
 export const updateSettings = async (req, res, next) => {
   try {
     const payload = pick(req.body || {}, SETTINGS_FIELDS);
@@ -98,6 +98,23 @@ export const updateSettings = async (req, res, next) => {
       await settings.save();
     }
     res.status(200).json({ success: true, data: settings, message: 'Settings saved' });
+  } catch (err) { next(err); }
+};
+
+export const updateBannerSettings = async (req, res, next) => {
+  try {
+    const raw = Number(req.body?.heroSlideIntervalSeconds);
+    if (!Number.isFinite(raw) || raw < 0 || raw > 60) {
+      return res.status(400).json({ success: false, message: 'Slide interval must be between 0 and 60 seconds' });
+    }
+    let settings = await Setting.findOne();
+    if (!settings) settings = await Setting.create({ heroSlideIntervalSeconds: raw });
+    else {
+      settings.heroSlideIntervalSeconds = raw;
+      await settings.save();
+    }
+    logAdminActivity(req, 'UPDATE', 'BannerSettings', { heroSlideIntervalSeconds: raw });
+    res.status(200).json({ success: true, data: settings, message: 'Slider speed updated' });
   } catch (err) { next(err); }
 };
 
