@@ -53,6 +53,7 @@ const enquiryValidation = [
 ];
 
 router.get('/banners', getBanners);
+router.get('/banners/active', getBanners);
 router.get('/settings', getSettings);
 router.get('/pages/:key/sections', getPageSections);
 router.get('/products', getProducts);
