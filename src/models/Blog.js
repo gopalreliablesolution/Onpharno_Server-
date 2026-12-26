@@ -26,7 +26,7 @@ const blogSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      default: 'Formulation & Science',
+      default: '',
     },
     tags: [String],
     author: {
