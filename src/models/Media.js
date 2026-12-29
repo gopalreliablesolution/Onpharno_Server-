@@ -34,11 +34,22 @@ const mediaSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    data: {
+      type: Buffer,
+      select: false,
+    },
+    thumbData: {
+      type: Buffer,
+      select: false,
+    },
   },
   {
     timestamps: true,
   }
 );
+
+mediaSchema.index({ filename: 1 });
+mediaSchema.index({ thumbnailUrl: 1 });
 
 const Media = mongoose.model('Media', mediaSchema);
 export default Media;

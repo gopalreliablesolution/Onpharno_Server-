@@ -59,6 +59,18 @@ export const uploadFile = async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'Please select a file to upload' });
     const processed = await processUploadedFile(req.file);
+    let fileBuffer;
+    let thumbBuffer;
+    try {
+      if (processed.size <= 12 * 1024 * 1024) {
+        fileBuffer = await fs.readFile(processed.path);
+      }
+      if (processed.thumbnailPath) {
+        thumbBuffer = await fs.readFile(processed.thumbnailPath);
+      }
+    } catch {
+      // Non-fatal: file still exists on disk
+    }
     const mediaRecord = await Media.create({
       filename: processed.filename,
       originalName: processed.originalName,
@@ -68,6 +80,8 @@ export const uploadFile = async (req, res, next) => {
       url: processed.url,
       thumbnailPath: processed.thumbnailPath || '',
       thumbnailUrl: processed.thumbnailUrl || '',
+      ...(fileBuffer ? { data: fileBuffer } : {}),
+      ...(thumbBuffer ? { thumbData: thumbBuffer } : {}),
     });
     res.status(201).json({
       success: true,
